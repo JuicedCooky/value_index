@@ -6,3 +6,4 @@ shapely>=2.0
 topojson>=1.8
 pydantic>=2.5
 numpy>=1.26
+tzdata>=2024.1   # IANA time zones for zoneinfo on Windows (traffic day/hour buckets)

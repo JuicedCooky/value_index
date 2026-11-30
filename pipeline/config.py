@@ -21,6 +21,28 @@ MANUAL_DIR = ROOT / "pipeline" / "manual"  # hand-curated inputs committed to gi
 
 MANIFEST = RAW_DIR / "manifest.json"     # written by ingest, read by transform
 
+
+def read_secret(name: str) -> str:
+    """
+    A key from the environment (GitHub Actions secret in CI) or, for local
+    testing, from a `.env` file in the repo root - gitignored, never committed:
+
+        ONTARIO_511_KEY=...
+        TOMTOM_API_KEY=...
+    """
+    import os
+
+    value = os.environ.get(name, "").strip()
+    env_file = ROOT / ".env"
+    if not value and env_file.exists():
+        # utf-8-sig: tolerate the byte-order mark Windows editors/PowerShell often add
+        for line in env_file.read_text(encoding="utf-8-sig").splitlines():
+            k, sep, v = line.strip().partition("=")
+            if sep and k.strip() == name:
+                value = v.strip().strip("'\"")
+                break
+    return value
+
 # --------------------------------------------------------------------------- #
 # Study area: Greater Toronto Area = 5 Census Divisions (Ontario)
 # A CSDUID is PR(2) + CD(2) + CSD(3); the first four digits identify the CD.
@@ -31,6 +53,30 @@ GTA_CENSUS_DIVISIONS = {
     "3520": "Toronto",
     "3521": "Peel",
     "3524": "Halton",
+}
+
+# Approximate GTA bounding box (lon/lat): west, south, east, north.
+GTA_BBOX = (-80.25, 43.25, -78.45, 44.50)
+
+# --------------------------------------------------------------------------- #
+# Ontario 511 traffic events (pipeline/traffic.py)
+# The API key is NEVER stored in the repo: it is read from this environment
+# variable (a GitHub Actions secret in CI).
+# --------------------------------------------------------------------------- #
+ONTARIO_511_EVENTS_URL = "https://511on.ca/api/v2/get/event"
+ONTARIO_511_KEY_ENV = "ONTARIO_511_KEY"
+TRAFFIC_STORE_DIR = ROOT / "data" / "traffic"  # rolling history (gitignored locally;
+                                               # the `traffic-data` branch in CI)
+TRAFFIC_WINDOW_DAYS = 56                       # "recent" = the last 8 weeks
+TRAFFIC_TIMEZONE = "America/Toronto"           # day/hour buckets use local time
+TRAFFIC_POLL_MINUTES = 15                      # matches the workflow cron
+TRAFFIC_TOP_ROADS = 15                         # roads listed per day/hour bucket
+# 511 EventType -> dashboard category
+TRAFFIC_CATEGORIES = ("incidents", "construction", "closures")
+TRAFFIC_EVENT_TYPES = {
+    "accidentsAndIncidents": "incidents",
+    "roadwork": "construction",
+    "closures": "closures",
 }
 
 # --------------------------------------------------------------------------- #

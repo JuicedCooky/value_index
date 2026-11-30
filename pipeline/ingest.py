@@ -30,8 +30,7 @@ import config  # noqa: E402
 
 log = logging.getLogger("ingest")
 
-# Approximate GTA bounding box (lon/lat) used for the OSM query and sample data.
-GTA_BBOX = (-80.25, 43.25, -78.45, 44.50)  # west, south, east, north
+GTA_BBOX = config.GTA_BBOX  # used for the OSM query
 
 
 # --------------------------------------------------------------------------- #

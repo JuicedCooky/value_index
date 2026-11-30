@@ -20,7 +20,22 @@
       "PowerShell(git -C a:\\\\dev\\\\value_index log --oneline -5)",
       "PowerShell(gh --version)",
       "PowerShell(gh run list --workflow deploy-pages.yml --limit 5)",
-      "WebSearch"
+      "WebSearch",
+      "WebFetch(domain:511on.ca)",
+      "PowerShell(.\\\\.venv\\\\Scripts\\\\python -c \"import geopandas as g; d=g.read_file\\('public/data/regions.topojson'\\); print\\(d.columns.tolist\\(\\), d.crs, len\\(d\\), d.geometry.iloc[0].geom_type\\)\")",
+      "PowerShell(.\\\\.venv\\\\Scripts\\\\python -c \"import zoneinfo; zoneinfo.ZoneInfo\\('America/Toronto'\\); print\\('tz ok'\\)\")",
+      "PowerShell(node --check public/app.js; node --check public/traffic.js; if \\($?\\) { \"syntax ok\" })",
+      "PowerShell($d=\"$env:TEMP\\\\claude\\\\6ecaa578c756bf93\\\\7d9f56a6-156d-4a3e-b813-9f9d9d16aef4\\\\scratchpad\\\\hp\"; cd $d; node tr.mjs \"$d\\\\..\\\\tr2\" 2>&1 | Select-String -NotMatch \"Expected value\"; Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match \"8765\" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Confirm:$false })",
+      "PowerShell(Set-Content -Encoding utf8 .env \"ONTARIO_511_KEY=dummy-test-value\"; git check-ignore -v .env; \"status shows .env: \" + [bool]\\(git status --porcelain --ignored=no | Select-String \"\\\\.env\"\\); .\\\\.venv\\\\Scripts\\\\python -c \"import sys; sys.path.insert\\(0,'pipeline'\\); import traffic; print\\('read_key ->', traffic.read_key\\(\\)\\)\"; Remove-Item .env)",
+      "PowerShell(.\\\\.venv\\\\Scripts\\\\python -c \"import sys; sys.path.insert\\(0,'pipeline'\\); import traffic; print\\('read_key ->', traffic.read_key\\(\\)\\)\")",
+      "WebFetch(domain:data.ontario.ca)",
+      "WebFetch(domain:developer.tomtom.com)",
+      "WebFetch(domain:docs.tomtom.com)",
+      "WebFetch(domain:www.tomtom.com)",
+      "PowerShell(node --check public/traffic.js; if \\($?\\) { \"ok\" }; git -C a:\\\\dev\\\\value_index check-ignore -v public/runtime-config.json .env; .\\\\.venv\\\\Scripts\\\\python pipeline\\\\traffic.py --sample 2>&1 | Select-Object -Last 1; git -C a:\\\\dev\\\\value_index status --short)",
+      "PowerShell(.venv\\\\Scripts\\\\python pipeline\\\\fetch_sample_roads.py)",
+      "PowerShell(.venv\\\\Scripts\\\\python pipeline\\\\traffic.py --sample; .venv\\\\Scripts\\\\python -c \"import json;d=json.load\\(open\\('public/data/traffic_live.json'\\)\\);ev=d['events'];print\\(len\\(ev\\), sum\\(1 for e in ev if e.get\\('line'\\)\\), max\\(\\(len\\(e['line']\\) for e in ev if e.get\\('line'\\)\\), default=0\\)\\)\")",
+      "PowerShell($s = \"C:\\\\Users\\\\Alan\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\6ecaa578c756bf93\\\\7d9f56a6-156d-4a3e-b813-9f9d9d16aef4\\\\scratchpad\"; $p = Start-Process -FilePath \".venv\\\\Scripts\\\\python.exe\" -ArgumentList \"-m\",\"http.server\",\"8765\",\"--directory\",\"public\" -PassThru -WindowStyle Hidden; try { Start-Sleep 2; node \"$s\\\\hp\\\\roads.mjs\" $s } finally { Stop-Process -Id $p.Id })"
     ]
   }
 }

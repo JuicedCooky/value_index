@@ -10,6 +10,8 @@ on:
   workflow_run:
     workflows: ["Update data"]
     types: [completed]
+  # The Traffic workflow starts this one directly (workflow_dispatch) after it
+  # pushes new data, so skipped polls don't cause pointless redeploys.
   workflow_dispatch:
 
 permissions:
@@ -33,6 +35,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main   # pick up the data commit the update workflow just pushed
+      - name: Add latest traffic data
+        # The Traffic workflow publishes traffic_live.json / traffic_patterns.json
+        # on the traffic-data branch; they replace the sample copies in public/data.
+        run: |
+          if git ls-remote --exit-code --heads origin traffic-data > /dev/null; then
+            git fetch --depth 1 origin traffic-data
+            git archive FETCH_HEAD public/data | tar -x
+            ls -l public/data/traffic_*.json
+          else
+            echo "No traffic-data branch yet - deploying the sample traffic files."
+          fi
+      - name: Write runtime config (TomTom key for the live speed overlay)
+        # Written only into the deployed site, never committed. Without the
+        # TOMTOM_API_KEY secret the overlay is simply disabled.
+        env:
+          TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
+        run: python3 pipeline/runtime_config.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

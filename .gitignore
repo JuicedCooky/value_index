@@ -1,6 +1,13 @@
 # Bronze + silver layers are rebuilt by the pipeline; only gold (public/data) is committed.
 data/raw/
 data/silver/
+data/traffic/
+
+# Local secrets (e.g. ONTARIO_511_KEY for testing the traffic poller). Never commit.
+.env
+.env.*
+# Generated at deploy time from secrets (holds the browser-side TomTom key).
+public/runtime-config.json
 
 .venv/
 __pycache__/

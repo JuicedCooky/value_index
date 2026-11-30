@@ -2,6 +2,8 @@
 
 A zero-backend dashboard that scores every municipality (Census Subdivision) in the Greater Toronto Area on four factors: **housing affordability**, **local wages**, **short commutes** and **parks & livability**. Visitors set their own weights and the composite 0–100 score, the choropleth and the ranking update instantly in the browser.
 
+A second **Traffic** tab shows road disruptions from Ontario 511: collisions, construction and closures active right now, and the typical number active for any day of the week and hour.
+
 - **Hosting:** static files on GitHub Pages (free, no server, no API keys)
 - **Map:** MapLibre GL JS with the OpenFreeMap Positron basemap
 - **Data refresh:** a weekly GitHub Actions run of a Python pipeline that commits new files to `public/data/`
@@ -18,20 +20,25 @@ A zero-backend dashboard that scores every municipality (Census Subdivision) in 
 │   ├── ingest.py             BRONZE: download raw data (or generate --sample data) into data/raw/
 │   ├── transform.py          SILVER + GOLD: clean, join, validate, scale to 0-100, publish
 │   ├── schemas.py            Pydantic row contracts + table/geometry checks
+│   ├── traffic.py            Ontario 511 poller: live events + rolling day/hour history
 │   └── manual/               optional hand-curated inputs (e.g. green_space.csv)
 ├── public/                   the website, deployed as-is to GitHub Pages
 │   ├── index.html
-│   ├── app.js
+│   ├── app.js                Livability tab, map, tabs
+│   ├── traffic.js            Traffic tab
 │   ├── styles.css
 │   └── data/
 │       ├── regions.topojson  simplified boundaries (id + name only)
 │       ├── metrics.parquet   one row per region: raw values + sub-scores
 │       ├── metrics.json      same table as compact JSON (browser fallback)
-│       └── meta.json         indicator labels, scaling bounds, provenance, warnings
-├── data/                     gitignored: raw/ (bronze) and silver/ layers
+│       ├── meta.json         indicator labels, scaling bounds, provenance, warnings
+│       ├── traffic_live.json      511 events active at the latest poll
+│       └── traffic_patterns.json  average active events per day-of-week x hour
+├── data/                     gitignored: raw/ (bronze), silver/, traffic/ (local history)
 └── .github/workflows/
     ├── update-data.yml       weekly cron + manual run: pipeline -> commit public/data
-    └── deploy-pages.yml      publishes public/ to GitHub Pages
+    ├── traffic.yml           every 15 min: poll 511 -> traffic-data branch -> redeploy
+    └── deploy-pages.yml      publishes public/ (+ latest traffic files) to GitHub Pages
 ```
 
 ## Data architecture (medallion)
@@ -137,9 +144,91 @@ The Census Profile CSD file is large (hundreds of MB). `transform.py` streams it
 2. In the repo, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
 3. Go to **Settings → Actions → General → Workflow permissions** and choose **Read and write permissions**, so the data workflow can commit.
 4. Go to **Actions → Deploy to GitHub Pages → Run workflow**, or push any change under `public/`. The site appears at `https://<you>.github.io/<repo>/`.
-5. *(Optional)* Once a manual live run succeeds (**Actions → Update data → Run workflow → mode: live**), add the repository variable `DATA_MODE=live` under **Settings → Secrets and variables → Actions → Variables**. Scheduled runs use `sample` until you do.
+5. For the Traffic tab, add the `ONTARIO_511_KEY` secret and run the **Traffic** workflow once (see [Traffic tab → Setup](#setup)).
+6. *(Optional)* Once a manual live run succeeds (**Actions → Update data → Run workflow → mode: live**), add the repository variable `DATA_MODE=live` under **Settings → Secrets and variables → Actions → Variables**. Scheduled runs use `sample` until you do.
 
 **How the two workflows fit together:** `update-data.yml` runs every Monday at 06:17 UTC and on demand. It runs the pipeline and commits `public/data/` only when something changed. Commits made with `GITHUB_TOKEN` don't trigger `push` workflows, so `deploy-pages.yml` also listens for `workflow_run` on "Update data" and redeploys after each successful run.
+
+## Traffic tab (Ontario 511)
+
+### What it shows
+
+Ontario 511 publishes **events**: collisions and other incidents, construction, and closures. It does **not** publish traffic speeds, volumes or travel times, and it keeps no history. So the tab shows disruptions, not congestion:
+
+- **Right now:** every event active at the latest poll. Each event is a dot, plus a line for the affected stretch when 511 provides one. A dark ring marks a full closure. The sidebar lists the events; click one for its details. While the tab is open, the page re-fetches the live file every 5 minutes.
+- **Typical by day & time:** pick a weekday and an hour (Toronto time). Each municipality is shaded by the average number of active events at that time, and the sidebar lists the busiest roads. These are averages over every 15-minute poll that fell in that slot during the last 8 weeks. The colour scale is fixed across all days and hours, so moving the slider compares like with like.
+- The **Incidents / Construction / Closures** checkboxes filter both views.
+
+### Live speeds (TomTom)
+
+The "Right now" view can also colour the roads by current speed compared with their usual free-flow speed, using TomTom's Orbis traffic-flow raster tiles. On the speed overlay:
+
+- **Loaded by the visitor's browser, on visit only.** Nothing is polled, proxied, saved or published by the pipeline, and there is no TomTom history.
+- **Requests only happen while it's on screen:** the Traffic tab is open, the view is "Right now", and "Live speeds" is ticked. Typical mode and the Livability tab never call TomTom. Tiles are 512 px, about 4× fewer requests than the default size. They're limited to the GTA view area, and very deep zooms reuse zoom-16 tiles.
+- **Refreshes only when asked:** visitors click **Refresh**; there's no automatic re-polling.
+- **Switches itself off** if TomTom rejects the key (401/403) or the free allowance is used up (429), instead of retrying every tile.
+
+**Setup:**
+1. Create a key at developer.tomtom.com and stay on the free plan. On that plan, requests are blocked, not billed, once the monthly allowance is used up.
+2. Add it as the repository secret `TOMTOM_API_KEY`.
+3. Redeploy (**Actions → Deploy to GitHub Pages → Run workflow**). The deploy writes `public/runtime-config.json` into the published site only; it's gitignored and never committed. Without the secret, the toggle shows "Not configured".
+
+**The key is public.** A key that browsers use directly can always be read by anyone who opens the site, and TomTom offers no way to lock it to your domain that I could find. The worst case is someone using up your free allowance, after which the overlay switches off until the next month. Use a dedicated key for this site.
+
+**Test locally:** add `TOMTOM_API_KEY=...` to your `.env`, then:
+```bash
+python pipeline/runtime_config.py               # writes public/runtime-config.json (gitignored)
+python -m http.server 8000 --directory public
+```
+
+**Terms:** TomTom's API terms page couldn't be read when this was built, so whether its tiles may be shown over a non-TomTom basemap (OpenFreeMap here) wasn't confirmed. The map credits "© TomTom" whenever the overlay is on. Check TomTom's terms before relying on it publicly.
+
+### How the history is built
+
+`.github/workflows/traffic.yml` runs every 15 minutes:
+
+1. Restores the rolling history from the `traffic-data` branch.
+2. Runs `pipeline/traffic.py`, which makes one call to `https://511on.ca/api/v2/get/event` (the API allows 10 calls a minute).
+3. Keeps events inside the GTA regions, tags each with its municipality, and records which events were active. Each event is stored once, with the time intervals it was observed. History older than 8 weeks is pruned.
+4. Writes `traffic_live.json` and `traffic_patterns.json`.
+5. Force-pushes everything to `traffic-data` as a **single commit**, so neither `main` nor the repository grows with each poll.
+6. Starts `deploy-pages.yml`, which copies the two traffic files over the sample copies in `public/data/` before publishing.
+
+The "Typical" view starts with very little data and fills in over the first few weeks. The sidebar shows how many snapshots each average is based on.
+
+### Setup
+
+1. Add your key as a repository secret: **Settings → Secrets and variables → Actions → New repository secret**, named `ONTARIO_511_KEY`. The key never appears in the code or the published site. Error messages from failed requests print it as `***`.
+2. Under **Actions → Traffic → Run workflow**, start the first poll by hand. After that it runs every 15 minutes on its own.
+3. Without the secret, the workflow skips with a warning, and the site keeps showing the sample traffic files committed in `public/data/`.
+
+### Run it locally
+
+```bash
+python pipeline/traffic.py --sample          # 8 weeks of synthetic history, no key needed
+
+python pipeline/traffic.py                   # live poll; history accumulates in data/traffic/ (gitignored)
+```
+
+For a live poll, give it your key in either of these ways. Neither one can end up in the repo:
+
+- **A `.env` file** in the repo root (listed in `.gitignore`, so git never sees it):
+  ```
+  ONTARIO_511_KEY=your-key-here
+  ```
+- **An environment variable** for the current terminal only: `$env:ONTARIO_511_KEY="your-key-here"` in PowerShell, or `export ONTARIO_511_KEY=your-key-here` on macOS/Linux.
+
+An environment variable wins over `.env` if both are set. In GitHub Actions the key comes only from the repository secret.
+
+Running the live poll locally overwrites `public/data/traffic_*.json`. Don't commit those files from a local live run; the deploy workflow publishes the real ones.
+
+### Limits
+
+- Scheduled workflows can start several minutes late, and GitHub may skip runs when it's busy. Averages use whichever polls actually ran.
+- GitHub disables scheduled workflows in a public repository after 60 days without repository activity. If the Traffic workflow stops, re-enable it on the Actions tab.
+- Each poll triggers a Pages deploy, so about 4 per hour. That's within GitHub's guidance for Pages, but it's the main reason not to poll more often.
+- Sample mode's events are synthetic, but they sit on real highway geometry from OpenStreetMap (`pipeline/sample_roads.geojson`, regenerate with `python pipeline/fetch_sample_roads.py`). Live events use the road shape 511 itself provides. The tab shows a banner while sample data is loaded.
+- Data: Ontario 511, under the Open Government Licence – Ontario, provided "as is" without warranty. The footer carries this attribution, as the 511 developer agreement asks.
 
 ## Frontend notes
 
@@ -148,7 +237,7 @@ The Census Profile CSD file is large (hundreds of MB). `transform.py` streams it
 - **Fast slider updates:** geometry is uploaded to MapLibre once. Slider moves only update each region's `feature-state` score, so recoloring takes milliseconds.
 - **Single-factor view:** the "Score using" selector above the sliders (All / Housing / Wages / Commute / Parks) scores regions by one factor alone and turns the other sliders off. Your slider settings are kept and come back when you choose All.
 - **Map and sort by any raw metric:** click a raw metric in a region's detail card, or choose it from the **Sort by** menu above the ranking. The map recolours by that raw value (darker = higher; population uses a log scale) and the ranking sorts by it. The ↓ High / ↑ Low button flips the order. Click the metric again, or choose "Score", to return to the composite score.
-- **Shareable links:** weights, the single-factor choice, the mapped metric, the sort order and the selected region are kept in the URL hash, e.g. `#w=8,3,6,5&only=wages_score&m=population&asc=1&r=3520005`.
+- **Shareable links:** weights, the single-factor choice, the mapped metric, the sort order and the selected region are kept in the URL hash, e.g. `#w=8,3,6,5&only=wages_score&m=population&asc=1&r=3520005`. The Traffic tab adds its view, day, hour and event-type filter, e.g. `#tab=traffic&tv=typical&d=1&h=17&tc=incidents`. Days run Monday = 0 to Sunday = 6.
 - **`?basemap=none`** draws the choropleth on a plain background. The app also switches to that background automatically if OpenFreeMap can't be reached.
 - **Accessibility:** the ranking table is a full text alternative to the map and supports keyboard selection. Escape closes the detail card.
 

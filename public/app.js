@@ -13,6 +13,8 @@
  * re-uploads geometry - only one number per region changes.
  */
 
+import { createTraffic } from "./traffic.js";
+
 const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 const HYPARQUET_URL = "https://cdn.jsdelivr.net/npm/hyparquet@1/+esm";
 const SOURCE_ID = "regions";
@@ -55,6 +57,7 @@ const RAW_LABELS = {
 const LOG_SCALE = new Set(["population"]);
 
 const state = {
+  tab: "livability", // "livability" | "traffic"
   meta: null,
   indicators: [], // [{key,label,...}]
   rows: new Map(), // region_id -> row object
@@ -226,6 +229,7 @@ function colorFor(score) {
 // Map
 // --------------------------------------------------------------------------
 let map;
+let traffic; // Traffic tab controller (traffic.js), created once data is loaded
 
 // Plain background style: used with ?basemap=none, or if OpenFreeMap is unreachable.
 const BLANK_STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#f2f2f0" } }] };
@@ -289,13 +293,24 @@ function initMap() {
     map.addSource("outside", { type: "geojson", data: state.mask });
     map.addLayer({ id: "outside-mask", type: "fill", source: "outside", paint: { "fill-color": "#f9f9f9", "fill-opacity": 0.85 } }, firstSymbol);
 
-    map.on("mousemove", "regions-fill", onHover);
-    map.on("mouseleave", "regions-fill", clearHover);
-    map.on("click", "regions-fill", (e) => select(e.features[0].properties.region_id));
+    // Traffic tab: region choropleth under the labels, event markers on top.
+    traffic.addLayers(firstSymbol);
+
+    map.on("mousemove", onHover);
+    map.getCanvas().addEventListener("mouseleave", clearHover);
+    map.on("click", onClick);
 
     refresh();
-    if (state.selected) select(state.selected, { fly: true });
+    applyTab();
+    traffic.onMapReady();
+    if (state.selected && state.tab === "livability") select(state.selected, { fly: true });
   });
+}
+
+function onClick(e) {
+  if (state.tab === "traffic") return traffic.click(e);
+  const f = map.queryRenderedFeatures(e.point, { layers: ["regions-fill"] })[0];
+  if (f) select(f.properties.region_id);
 }
 
 function bboxOf(fc) {
@@ -315,26 +330,37 @@ function pushFeatureState() {
   }
 }
 
-function onHover(e) {
-  map.getCanvas().style.cursor = "pointer";
-  const id = e.features[0]?.properties.region_id;
-  if (id !== state.hovered) {
-    if (state.hovered) map.setFeatureState({ source: SOURCE_ID, id: state.hovered }, { hover: false });
-    state.hovered = id;
-    map.setFeatureState({ source: SOURCE_ID, id }, { hover: true });
-  }
+function livabilityTip(id) {
   const row = state.rows.get(id);
   const sc = state.scores.get(id);
-  const tip = $("tooltip");
   const scoreLine = sc.score === null ? '<span class="muted">No score - all weights are 0</span>'
     : `Score <b>${sc.score.toFixed(1)}</b> <span class="muted">· rank ${sc.rank} of ${state.rows.size}</span>`;
-  if (state.metric) {
-    const v = state.view.get(id);
-    tip.innerHTML = `<strong>${esc(row.name)}</strong>${esc(RAW_LABELS[state.metric][0])} <b>${esc(v.text)}</b>
-      <span class="muted">· #${v.rank ?? "–"} highest</span><br/><span class="muted">${scoreLine}</span>`;
-  } else {
-    tip.innerHTML = `<strong>${esc(row.name)}</strong>${scoreLine}`;
+  if (!state.metric) return `<strong>${esc(row.name)}</strong>${scoreLine}`;
+  const v = state.view.get(id);
+  return `<strong>${esc(row.name)}</strong>${esc(RAW_LABELS[state.metric][0])} <b>${esc(v.text)}</b>
+    <span class="muted">· #${v.rank ?? "–"} highest</span><br/><span class="muted">${scoreLine}</span>`;
+}
+
+function setRegionHover(id) {
+  if (id === state.hovered) return;
+  if (state.hovered) map.setFeatureState({ source: SOURCE_ID, id: state.hovered }, { hover: false });
+  state.hovered = id;
+  if (id) map.setFeatureState({ source: SOURCE_ID, id }, { hover: true });
+}
+
+/** One hover handler for both tabs: each tab says what (if anything) is under the cursor. */
+function onHover(e) {
+  let hit = null;
+  if (state.tab === "traffic") hit = traffic.hover(e);
+  else {
+    const f = map.queryRenderedFeatures(e.point, { layers: ["regions-fill"] })[0];
+    if (f) hit = { kind: "region", id: f.properties.region_id, html: livabilityTip(f.properties.region_id) };
   }
+  if (!hit) return clearHover();
+  map.getCanvas().style.cursor = "pointer";
+  setRegionHover(hit.kind === "region" ? hit.id : null);
+  const tip = $("tooltip");
+  tip.innerHTML = hit.html;
   tip.hidden = false;
   // Keep the tooltip inside the map container.
   const { width, height } = map.getContainer().getBoundingClientRect();
@@ -344,10 +370,51 @@ function onHover(e) {
 }
 
 function clearHover() {
+  if (!map) return;
   map.getCanvas().style.cursor = "";
-  if (state.hovered) map.setFeatureState({ source: SOURCE_ID, id: state.hovered }, { hover: false });
-  state.hovered = null;
+  setRegionHover(null);
   $("tooltip").hidden = true;
+}
+
+// --------------------------------------------------------------------------
+// Tabs
+// --------------------------------------------------------------------------
+const LEDES = {
+  livability: "Set what matters to you. Every municipality's score is recalculated in your browser.",
+  traffic: "Where the roads are disrupted right now, and what a typical day and hour looks like.",
+};
+
+/** Show the active tab's sidebar pane and map layers. */
+function applyTab() {
+  const traf = state.tab === "traffic";
+  for (const b of document.querySelectorAll("[role=tab]")) {
+    const on = b.dataset.tab === state.tab;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  $("pane-livability").hidden = traf;
+  $("pane-traffic").hidden = !traf;
+  $("lede").textContent = LEDES[state.tab];
+  $("map").setAttribute("aria-label", traf ? "Map of traffic disruptions" : "Map of livability scores");
+  clearHover();
+  $("detail").hidden = true;
+  if (map?.getLayer("regions-fill")) {
+    map.setLayoutProperty("regions-fill", "visibility", traf ? "none" : "visible");
+    // The selected-region outline belongs to the livability tab.
+    if (state.selected) map.setFeatureState({ source: SOURCE_ID, id: state.selected }, { selected: !traf });
+  }
+  if (traf) traffic.activate();
+  else {
+    traffic.deactivate();
+    renderDetail();
+  }
+}
+
+function setTab(tab) {
+  if (tab === state.tab) return;
+  state.tab = tab;
+  applyTab();
+  writeHash();
 }
 
 function select(id, { fly = false } = {}) {
@@ -470,6 +537,7 @@ function renderRanking() {
 }
 
 function renderDetail() {
+  if (state.tab === "traffic") return; // the traffic tab owns the card while it's open
   const card = $("detail");
   const id = state.selected;
   if (!id || !state.rows.has(id)) {
@@ -560,6 +628,8 @@ function readHash() {
   const m = p.get("m");
   state.metric = m in RAW_LABELS ? m : null;
   state.sortDesc = p.get("asc") !== "1";
+  state.tab = p.get("tab") === "traffic" ? "traffic" : "livability";
+  traffic.readHash(p);
 }
 
 function writeHash() {
@@ -568,6 +638,10 @@ function writeHash() {
   if (state.solo) p.set("only", state.solo);
   if (state.metric) p.set("m", state.metric);
   if (!state.sortDesc) p.set("asc", "1");
+  if (state.tab === "traffic") {
+    p.set("tab", "traffic");
+    traffic?.writeHash(p);
+  }
   if (state.selected) p.set("r", state.selected);
   history.replaceState(null, "", `#${p.toString().replace(/%2C/g, ",")}`);
 }
@@ -585,6 +659,22 @@ async function main() {
     l.classList.add("error");
     return;
   }
+  traffic = createTraffic({
+    $, esc, RAMP, NO_DATA, SOURCE_ID, fetchJSON,
+    getMap: () => map,
+    fitAll: () => map?.fitBounds(bboxOf(state.features), { padding: 40, duration: 700 }),
+    // [w, s, e, n] of the pannable area - TomTom tiles are never requested outside it.
+    flowBounds: () => padBounds(bboxOf(state.features), MAX_BOUNDS_PADDING).flat(),
+    rows: state.rows,
+    isActive: () => state.tab === "traffic",
+    writeHash,
+    showDetail: (html) => {
+      $("detail-body").innerHTML = html;
+      $("detail").hidden = false;
+    },
+    hideDetail: () => ($("detail").hidden = true),
+  });
+  traffic.bind();
   readHash();
   renderMeta();
   renderSoloControl();
@@ -627,9 +717,23 @@ async function main() {
     const b = e.target.closest("button[data-id]");
     if (b) select(b.dataset.id, { fly: true });
   });
-  $("detail-close").addEventListener("click", () => select(null));
-  document.addEventListener("keydown", (e) => e.key === "Escape" && select(null));
+  const closeDetail = () => (state.tab === "traffic" ? traffic.clearSelection() : select(null));
+  $("detail-close").addEventListener("click", closeDetail);
+  document.addEventListener("keydown", (e) => e.key === "Escape" && closeDetail());
 
+  // Tabs: click, or arrow keys while a tab has focus.
+  const tabs = [...document.querySelectorAll("[role=tab]")];
+  for (const b of tabs) {
+    b.addEventListener("click", () => setTab(b.dataset.tab));
+    b.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const next = tabs[(tabs.indexOf(b) + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus();
+      setTab(next.dataset.tab);
+    });
+  }
+
+  applyTab();
   initMap();
 }
 

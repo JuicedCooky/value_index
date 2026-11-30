@@ -1,0 +1,103 @@
+name: Traffic
+
+# Polls Ontario 511 every 15 minutes and keeps a rolling 8-week history of
+# which events were active, so the site can show "typical" disruptions by day
+# and hour. Ontario 511 keeps no history of its own.
+#
+# Storage: the history and the two published files live on the `traffic-data`
+# branch as ONE commit that is replaced on every run (force-push), so neither
+# `main` nor the repo size grows with each poll. deploy-pages.yml copies the
+# published files from that branch into the site.
+#
+# Requires the repository secret ONTARIO_511_KEY (Settings -> Secrets and
+# variables -> Actions). Without it the job skips with a warning.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # GitHub may start scheduled runs a few minutes late
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write   # to start the Pages deploy after a successful poll
+
+concurrency:
+  group: traffic
+  cancel-in-progress: false   # never let two polls race on the history branch
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ONTARIO_511_KEY: ${{ secrets.ONTARIO_511_KEY }}
+    steps:
+      - name: Check for API key
+        id: key
+        run: |
+          if [ -z "$ONTARIO_511_KEY" ]; then
+            echo "::warning::ONTARIO_511_KEY secret is not set - skipping the 511 poll."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.key.outputs.present == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
+        run: pip install -r pipeline/requirements.txt
+
+      - name: Restore history from the traffic-data branch
+        if: steps.key.outputs.present == 'true'
+        run: |
+          mkdir -p traffic-store
+          if git ls-remote --exit-code --heads origin traffic-data > /dev/null; then
+            git fetch --depth 1 origin traffic-data
+            git archive FETCH_HEAD | tar -x -C traffic-store
+          else
+            echo "No traffic-data branch yet - starting a new history."
+          fi
+
+      - name: Poll Ontario 511
+        if: steps.key.outputs.present == 'true'
+        run: python pipeline/traffic.py --store traffic-store --out traffic-store/public/data
+
+      - name: Save history (single rolling commit)
+        if: steps.key.outputs.present == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd traffic-store
+          cat > README.md <<'EOF'
+          # traffic-data
+
+          Machine-written by `.github/workflows/traffic.yml`. Do not edit.
+          `history/` is the rolling Ontario 511 history; `public/data/traffic_*.json`
+          are copied into the site by `deploy-pages.yml`. This branch is force-pushed
+          as a single commit on every poll.
+
+          Data: Ontario 511 (https://511on.ca), Open Government Licence - Ontario.
+          EOF
+          git init -q -b traffic-data
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "traffic snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" traffic-data
+
+      # Pushes made with GITHUB_TOKEN don't trigger other workflows, but a
+      # workflow_dispatch does - so start the deploy explicitly.
+      - name: Deploy the updated site
+        if: steps.key.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-pages.yml --ref main
