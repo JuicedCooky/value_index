@@ -1,0 +1,40 @@
+name: Deploy to GitHub Pages
+
+# Publishes the static site in public/ with the official Pages actions.
+# Pushes made by the data workflow use GITHUB_TOKEN, which does not trigger
+# `push` workflows, so we also listen for that workflow finishing.
+on:
+  push:
+    branches: [main]
+    paths: ["public/**", ".github/workflows/deploy-pages.yml"]
+  workflow_run:
+    workflows: ["Update data"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # pick up the data commit the update workflow just pushed
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,74 @@
+{
+  "generated_at": "2026-11-30T00:10:43+00:00",
+  "mode": "sample",
+  "region_count": 25,
+  "region_level": "Census Subdivision (CSD), Greater Toronto Area",
+  "indicators": [
+    {
+      "key": "housing_score",
+      "label": "Housing Affordability",
+      "source_column": "shelter_cost_to_income_pct",
+      "higher_is_better": false,
+      "unit": "%",
+      "scaling": {
+        "lo": 15.1406,
+        "hi": 23.3881,
+        "method": "winsorized min-max (p5-p95)"
+      }
+    },
+    {
+      "key": "wages_score",
+      "label": "Local Wages",
+      "source_column": "median_household_after_tax_income",
+      "higher_is_better": true,
+      "unit": "CAD",
+      "scaling": {
+        "lo": 94100.0,
+        "hi": 138180.0,
+        "method": "winsorized min-max (p5-p95)"
+      }
+    },
+    {
+      "key": "commute_score",
+      "label": "Short Commute",
+      "source_column": "pct_commute_60plus",
+      "higher_is_better": false,
+      "unit": "%",
+      "scaling": {
+        "lo": 12.367,
+        "hi": 24.8816,
+        "method": "winsorized min-max (p5-p95)"
+      }
+    },
+    {
+      "key": "livability_score",
+      "label": "Parks & Livability",
+      "source_column": "green_space_pct",
+      "higher_is_better": true,
+      "unit": "%",
+      "scaling": {
+        "lo": 11.26,
+        "hi": 38.14,
+        "method": "winsorized min-max (p5-p95)"
+      }
+    }
+  ],
+  "raw_columns": [
+    "population",
+    "median_household_after_tax_income",
+    "median_monthly_shelter_cost",
+    "shelter_cost_to_income_pct",
+    "pct_commute_60plus",
+    "green_space_pct"
+  ],
+  "sources": {
+    "boundaries": "synthetic (Voronoi)",
+    "profile": "synthetic",
+    "green_space": "synthetic"
+  },
+  "geometry": {
+    "simplify_tolerance_deg": 0.0002,
+    "quantization": 100000.0
+  },
+  "warnings": []
+}

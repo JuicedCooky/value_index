@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GTA Affordability &amp; Livability Index</title>
+  <meta name="description" content="Weight housing, wages, commute and green space to build your own livability score for every municipality in the Greater Toronto Area." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='7' height='7' rx='1' fill='%23cce3fd'/%3E%3Crect x='9' width='7' height='7' rx='1' fill='%236aabf1'/%3E%3Crect y='9' width='7' height='7' rx='1' fill='%232370cd'/%3E%3Crect x='9' y='9' width='7' height='7' rx='1' fill='%230e3d7e'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" aria-label="Controls">
+      <header class="brand">
+        <h1>GTA Livability Index</h1>
+        <p class="lede">Set what matters to you. Every municipality's score is recalculated in your browser.</p>
+        <p id="data-banner" class="banner" hidden></p>
+      </header>
+
+      <section class="panel" aria-labelledby="weights-h">
+        <div class="panel-head">
+          <h2 id="weights-h">Weights</h2>
+          <button id="reset-weights" class="link-btn" type="button">Reset to equal</button>
+        </div>
+        <div class="mode-label" id="solo-label">Score using</div>
+        <div id="solo" class="segmented" role="radiogroup" aria-labelledby="solo-label"></div>
+        <div id="weights" class="weights"></div>
+        <p id="solo-hint" class="hint" hidden></p>
+        <p id="weights-warning" class="hint" hidden>All weights are zero. Raise at least one to calculate a score.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="legend-h">
+        <h2 id="legend-h">Composite score</h2>
+        <div class="legend" aria-hidden="true">
+          <div class="legend-ramp"></div>
+          <div class="legend-ticks" id="legend-ticks"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        </div>
+        <p class="hint" id="legend-hint">Darker blue is a better fit for your weights. 100 means best in the region on every weighted factor.</p>
+      </section>
+
+      <section class="panel panel-grow" aria-labelledby="rank-h">
+        <div class="panel-head">
+          <h2 id="rank-h">Ranking</h2>
+          <div class="sort-ctl">
+            <label for="sort-by" class="sr-only">Sort and map by</label>
+            <select id="sort-by"></select>
+            <button id="sort-dir" type="button">↓ High</button>
+          </div>
+        </div>
+        <table class="rank-table">
+          <thead><tr><th scope="col">#</th><th scope="col">Municipality</th><th scope="col" class="num" id="rank-col">Score</th></tr></thead>
+          <tbody id="rank-body"></tbody>
+        </table>
+      </section>
+
+      <footer class="foot">
+        <span id="data-stamp"></span>
+        <span>Basemap © <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Data: Statistics Canada, 2021 Census.</span>
+      </footer>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map" role="region" aria-label="Map of livability scores"></div>
+      <div id="tooltip" class="tooltip" role="status" hidden></div>
+      <article id="detail" class="detail" aria-live="polite" hidden>
+        <button id="detail-close" class="close" type="button" aria-label="Close details">×</button>
+        <div id="detail-body"></div>
+      </article>
+      <div id="loading" class="loading">Loading data…</div>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Bronze + silver layers are rebuilt by the pipeline; only gold (public/data) is committed.
+data/raw/
+data/silver/
+
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/settings.local.json
