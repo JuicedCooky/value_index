@@ -15,7 +15,12 @@
       "PowerShell($d=\"$env:TEMP\\\\claude\\\\6ecaa578c756bf93\\\\7d9f56a6-156d-4a3e-b813-9f9d9d16aef4\\\\scratchpad\\\\hp\"; cd $d; node s.mjs \"$d\\\\..\\\\solo2\"; Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match \"8765\" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Confirm:$false })",
       "PowerShell($d=\"$env:TEMP\\\\claude\\\\6ecaa578c756bf93\\\\7d9f56a6-156d-4a3e-b813-9f9d9d16aef4\\\\scratchpad\\\\hp\"; cd $d; node m.mjs \"$d\\\\..\\\\mask2\"; Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match \"8765\" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Confirm:$false })",
       "PowerShell(node --check public/app.js; if \\($?\\) { \"ok\" })",
-      "PowerShell(node --check public/app.js; if \\($?\\) { \"ok\" }; Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match \"8765\" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Confirm:$false })"
+      "PowerShell(node --check public/app.js; if \\($?\\) { \"ok\" }; Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match \"8765\" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Confirm:$false })",
+      "PowerShell(git -C a:\\\\dev\\\\value_index remote -v)",
+      "PowerShell(git -C a:\\\\dev\\\\value_index log --oneline -5)",
+      "PowerShell(gh --version)",
+      "PowerShell(gh run list --workflow deploy-pages.yml --limit 5)",
+      "WebSearch"
     ]
   }
 }

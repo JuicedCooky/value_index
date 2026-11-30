@@ -16,18 +16,19 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read   # lets deploy-pages list this run's artifacts
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
+# Upload and deploy are separate jobs on purpose: when deploy-pages runs in the
+# same job, immediately after the upload, its artifact lookup can come back
+# empty ("No artifacts named github-pages were found").
 jobs:
-  deploy:
+  build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,5 +37,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
