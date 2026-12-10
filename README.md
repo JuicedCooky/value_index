@@ -1,3 +1,5 @@
+https://juicedcooky.github.io/value_index/
+
 # GTA Affordability & Livability Index
 
 A zero-backend dashboard that scores every municipality (Census Subdivision) in the Greater Toronto Area on four factors: **housing affordability**, **local wages**, **short commutes** and **parks & livability**. Visitors set their own weights and the composite 0–100 score, the choropleth and the ranking update instantly in the browser.
