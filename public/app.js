@@ -13,7 +13,10 @@
  * re-uploads geometry - only one number per region changes.
  */
 
-import { createTraffic } from "./traffic.js";
+import { createTraffic } from "./traffic.js?v=dev";
+import { createLocator } from "./locate.js?v=dev";
+import { createCompare } from "./compare.js?v=dev";
+import { METRIC_INFO, initInfoTips, syncSelectInfo } from "./info.js?v=dev";
 
 const BASEMAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 const HYPARQUET_URL = "https://cdn.jsdelivr.net/npm/hyparquet@1/+esm";
@@ -57,7 +60,7 @@ const RAW_LABELS = {
 const LOG_SCALE = new Set(["population"]);
 
 const state = {
-  tab: "livability", // "livability" | "traffic"
+  tab: "livability", // "livability" | "traffic" | "compare"
   meta: null,
   indicators: [], // [{key,label,...}]
   rows: new Map(), // region_id -> row object
@@ -230,6 +233,26 @@ function colorFor(score) {
 // --------------------------------------------------------------------------
 let map;
 let traffic; // Traffic tab controller (traffic.js), created once data is loaded
+let locator; // "You're in …" + Recenter (locate.js)
+let compare; // Compare tab scatter plot (compare.js)
+
+/** Everything the Compare tab can put on an axis: the composite, the four sub-scores, the raw metrics. */
+function compareMetrics() {
+  const score1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : "–");
+  const score0 = (v) => v.toFixed(0);
+  return [
+    { key: "score", label: state.solo ? `${soloLabel()} score (single factor)` : "Composite score (your weights)",
+      short: "Score", fmt: score1, tick: score0, get: (id) => state.scores.get(id)?.score,
+      info: state.solo ? METRIC_INFO[state.solo] : METRIC_INFO.score },
+    ...state.indicators.map((ind) => ({
+      key: ind.key, label: `${ind.label} score`, short: SHORT_LABELS[ind.key] ?? ind.label,
+      fmt: score1, tick: score0, get: (id, row) => row[ind.key], info: METRIC_INFO[ind.key],
+    })),
+    ...Object.entries(RAW_LABELS).map(([k, [label, fmt, short, tick]]) => ({
+      key: k, label, short, fmt, tick, logDefault: LOG_SCALE.has(k), get: (id, row) => row[k], info: METRIC_INFO[k],
+    })),
+  ];
+}
 
 // Plain background style: used with ?basemap=none, or if OpenFreeMap is unreachable.
 const BLANK_STYLE = { version: 8, sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#f2f2f0" } }] };
@@ -295,6 +318,8 @@ function initMap() {
 
     // Traffic tab: region choropleth under the labels, event markers on top.
     traffic.addLayers(firstSymbol);
+    // "Your municipality" outline: above the fills, below traffic event lines.
+    locator.addLayers(map.getLayer("traffic-lines") ? "traffic-lines" : undefined);
 
     map.on("mousemove", onHover);
     map.getCanvas().addEventListener("mouseleave", clearHover);
@@ -382,18 +407,23 @@ function clearHover() {
 const LEDES = {
   livability: "Set what matters to you. Every municipality's score is recalculated in your browser.",
   traffic: "Where the roads are disrupted right now, and what a typical day and hour looks like.",
+  compare: "Plot any two measures against each other to see how they move together across the GTA.",
 };
 
 /** Show the active tab's sidebar pane and map layers. */
 function applyTab() {
   const traf = state.tab === "traffic";
+  const cmp = state.tab === "compare";
   for (const b of document.querySelectorAll("[role=tab]")) {
     const on = b.dataset.tab === state.tab;
     b.setAttribute("aria-selected", String(on));
     b.tabIndex = on ? 0 : -1;
   }
-  $("pane-livability").hidden = traf;
+  $("pane-livability").hidden = state.tab !== "livability";
   $("pane-traffic").hidden = !traf;
+  $("pane-compare").hidden = !cmp;
+  $("chart").hidden = !cmp; // the scatter plot covers the map
+  document.querySelector(".map-wrap").dataset.tab = state.tab;
   $("lede").textContent = LEDES[state.tab];
   $("map").setAttribute("aria-label", traf ? "Map of traffic disruptions" : "Map of livability scores");
   clearHover();
@@ -408,6 +438,8 @@ function applyTab() {
     traffic.deactivate();
     renderDetail();
   }
+  if (cmp) compare.render();
+  locator?.refresh();
 }
 
 function setTab(tab) {
@@ -432,6 +464,7 @@ function select(id, { fly = false } = {}) {
   }
   renderDetail();
   renderRanking();
+  compare?.render();
   writeHash();
 }
 
@@ -446,7 +479,7 @@ function renderWeights() {
     const el = document.createElement("div");
     el.className = "weight";
     el.innerHTML = `
-      <label for="${id}"><span>${esc(ind.label)}</span><span class="share" id="${id}-share"></span></label>
+      <label for="${id}" data-info="${esc(METRIC_INFO[ind.key] ?? "")}"><span>${esc(ind.label)}</span><span class="share" id="${id}-share"></span></label>
       <div class="desc">${esc(DESCRIPTIONS[ind.key] ?? "")}</div>
       <input type="range" id="${id}" min="0" max="10" step="1" value="${state.weights[ind.key]}"
              aria-describedby="${id}-share" />`;
@@ -462,7 +495,8 @@ function renderSoloControl() {
   const options = [{ key: null, label: "All" }, ...state.indicators.map((i) => ({ key: i.key, label: SHORT_LABELS[i.key] ?? i.label }))];
   $("solo").innerHTML = options
     .map((o) => `<button type="button" role="radio" data-key="${o.key ?? ""}" aria-checked="false"
-      ${o.key ? `title="Score by ${esc(state.indicators.find((i) => i.key === o.key).label)} only"` : 'title="Blend all factors using the sliders"'}>${esc(o.label)}</button>`)
+      data-info="${esc(o.key ? `Score by ${state.indicators.find((i) => i.key === o.key).label} only. ${METRIC_INFO[o.key] ?? ""}`
+        : `Blend all four factors using the sliders. ${METRIC_INFO.score}`)}">${esc(o.label)}</button>`)
     .join("");
 }
 
@@ -511,6 +545,10 @@ function renderSortControls() {
   dir.textContent = state.sortDesc ? "↓ High" : "↑ Low";
   dir.title = state.sortDesc ? "Highest first - click for lowest first" : "Lowest first - click for highest first";
   $("rank-col").textContent = state.metric ? RAW_LABELS[state.metric][2] : "Score";
+  const info = METRIC_INFO[state.metric ?? "score"];
+  $("rank-col").dataset.info = info;
+  $("legend-h").dataset.info = info;
+  syncSelectInfo($("sort-by"), (v) => METRIC_INFO[v || "score"]);
 }
 
 function renderRanking() {
@@ -552,21 +590,24 @@ function renderDetail() {
       const v = row[ind.key];
       const w = total ? Math.round((weightOf(ind.key) / total) * 100) : 0;
       return `<div class="bar-row">
-        <div class="lbl"><span>${esc(ind.label)}</span><span class="w">weight ${w}%</span></div>
+        <div class="lbl"><span data-info="${esc(METRIC_INFO[ind.key] ?? "")}">${esc(ind.label)}</span><span class="w">weight ${w}%</span></div>
         <div class="bar-track" role="img" aria-label="${esc(ind.label)} sub-score ${v.toFixed(0)} of 100">
           <div class="bar-fill" style="width:${Math.max(0, Math.min(100, v))}%"></div></div>
         <span class="v">${v.toFixed(0)}</span></div>`;
     })
     .join("");
   // Each raw metric is a toggle: click to colour the map + sort the ranking by it.
+  // On the Compare tab the same buttons put that metric on the chart's Y axis instead.
+  const cmp = state.tab === "compare";
   const raw = Object.entries(RAW_LABELS)
     .filter(([k]) => row[k] !== null && row[k] !== undefined)
     .map(([k, [label, fmt]]) => {
-      const on = state.metric === k;
+      const on = cmp ? compare.yKey() === k : state.metric === k;
       const r = state.view.get(id);
+      const action = cmp ? `Click to plot it on the Y axis.` : on ? "Click to go back to the score." : `Click to map and sort all regions by it.`;
       return `<tr${on ? ' class="active"' : ""}><td colspan="2"><button type="button" class="metric-btn" data-metric="${k}"
-        aria-pressed="${on}" title="${on ? "Back to the score" : `Map and sort all regions by ${esc(label)}`}">
-        <span>${esc(label)}${on && r?.rank ? ` <span class="rank-pill" title="Rank from highest value">#${r.rank} of ${state.rows.size}</span>` : ""}</span>
+        aria-pressed="${on}" data-info="${esc(`${METRIC_INFO[k] ?? label} ${action}`)}">
+        <span>${esc(label)}${on && !cmp && r?.rank ? ` <span class="rank-pill" title="Rank from highest value">#${r.rank} of ${state.rows.size}</span>` : ""}</span>
         <span class="num">${fmt(Number(row[k]))}</span></button></td></tr>`;
     })
     .join("");
@@ -574,15 +615,15 @@ function renderDetail() {
   $("detail-body").innerHTML = `
     <h3>${esc(row.name)}</h3>
     <p class="sub">Census subdivision ${esc(id)}</p>
-    <div class="hero">
+    <div class="hero" data-info="${esc(state.solo ? METRIC_INFO[state.solo] : METRIC_INFO.score)}">
       <span class="value">${score === null ? "–" : score.toFixed(1)}</span>
       <span class="unit">${state.solo ? `${esc(soloLabel())} only` : "composite score"} / 100<br/>${score === null ? "" : `rank <b>${rank}</b> of ${state.rows.size}`}</span>
     </div>
     <h4>Sub-scores (0–100, higher is better)</h4>
     <div class="bars">${bars}</div>
-    <h4>Raw metrics <span class="h4-hint">click one to map and sort by it</span></h4>
+    <h4>Raw metrics <span class="h4-hint">${cmp ? "click one to plot it on the Y axis" : "click one to map and sort by it"}</span></h4>
     <table class="raw"><tbody>${raw}</tbody></table>
-    ${state.metric ? '<button type="button" class="link-btn" data-metric="">← Back to the score</button>' : ""}`;
+    ${state.metric && !cmp ? '<button type="button" class="link-btn" data-metric="">← Back to the score</button>' : ""}`;
   card.hidden = false;
 }
 
@@ -609,7 +650,20 @@ function refresh() {
   renderRanking();
   renderDetail();
   if (map?.getSource(SOURCE_ID)) pushFeatureState();
+  locator?.refresh();
+  compare?.render(); // the composite-score axis follows the weights
   writeHash();
+}
+
+/** Short line for the "You're in …" pill: your municipality's score or the mapped metric. */
+function regionSummary(id) {
+  if (state.tab !== "livability" || !state.scores.has(id)) return null;
+  if (state.metric) {
+    const v = state.view.get(id);
+    return v ? `${esc(RAW_LABELS[state.metric][2] ?? RAW_LABELS[state.metric][0])} ${esc(v.text)}, #${v.rank ?? "–"} of ${state.rows.size}` : null;
+  }
+  const { score, rank } = state.scores.get(id);
+  return score === null ? null : `score ${score.toFixed(0)}, #${rank} of ${state.rows.size}`;
 }
 
 // --------------------------------------------------------------------------
@@ -628,8 +682,9 @@ function readHash() {
   const m = p.get("m");
   state.metric = m in RAW_LABELS ? m : null;
   state.sortDesc = p.get("asc") !== "1";
-  state.tab = p.get("tab") === "traffic" ? "traffic" : "livability";
+  state.tab = ["traffic", "compare"].includes(p.get("tab")) ? p.get("tab") : "livability";
   traffic.readHash(p);
+  compare.readHash(p);
 }
 
 function writeHash() {
@@ -641,6 +696,9 @@ function writeHash() {
   if (state.tab === "traffic") {
     p.set("tab", "traffic");
     traffic?.writeHash(p);
+  } else if (state.tab === "compare") {
+    p.set("tab", "compare");
+    compare?.writeHash(p);
   }
   if (state.selected) p.set("r", state.selected);
   history.replaceState(null, "", `#${p.toString().replace(/%2C/g, ",")}`);
@@ -675,6 +733,34 @@ async function main() {
     hideDetail: () => ($("detail").hidden = true),
   });
   traffic.bind();
+  initInfoTips();
+  locator = createLocator({
+    $, esc,
+    getMap: () => map,
+    features: state.features,
+    fitAll: () => map?.fitBounds(bboxOf(state.features), { padding: 40, duration: 700 }),
+    regionSummary,
+    // A shared link that opens a region (#r=…) keeps its view; otherwise jump to the visitor.
+    autoCentre: () => !state.selected,
+    onRegionClick: (id) => {
+      if (state.tab === "livability") return select(id, { fly: true });
+      const f = state.features.features.find((x) => x.properties.region_id === id);
+      if (f && map) map.fitBounds(bboxOf({ features: [f] }), { padding: 60, maxZoom: 11, duration: 700 });
+    },
+  });
+  compare = createCompare({
+    $, esc,
+    rows: state.rows,
+    metrics: compareMetrics,
+    select: (id) => select(id),
+    selected: () => state.selected,
+    home: () => locator?.regionId(),
+    detailOpen: () => !$("detail").hidden,
+    isActive: () => state.tab === "compare",
+    changed: () => renderDetail(), // keep the detail card's "on the Y axis" highlight in step
+    writeHash,
+  });
+  compare.bind();
   readHash();
   renderMeta();
   renderSoloControl();
@@ -699,7 +785,15 @@ async function main() {
   });
   $("detail-body").addEventListener("click", (e) => {
     const b = e.target.closest("[data-metric]");
-    if (b) setMetric(b.dataset.metric === state.metric ? null : b.dataset.metric); // click again = back to score
+    if (!b) return;
+    if (state.tab === "compare") {
+      if (b.dataset.metric) {
+        compare.setY(b.dataset.metric);
+        renderDetail(); // move the "pressed" state to the new Y metric
+      }
+      return;
+    }
+    setMetric(b.dataset.metric === state.metric ? null : b.dataset.metric); // click again = back to score
   });
 
   $("reset-weights").addEventListener("click", () => {
@@ -735,6 +829,7 @@ async function main() {
 
   applyTab();
   initMap();
+  locator.bind();
 }
 
 // app.js is a module (deferred), but the UMD libraries load with `defer` too;

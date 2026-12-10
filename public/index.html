@@ -7,23 +7,29 @@
   <meta name="description" content="Weight housing, wages, commute and green space to build your own livability score for every municipality in the Greater Toronto Area, and see current and typical traffic disruptions from Ontario 511." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='7' height='7' rx='1' fill='%23cce3fd'/%3E%3Crect x='9' width='7' height='7' rx='1' fill='%236aabf1'/%3E%3Crect y='9' width='7' height='7' rx='1' fill='%232370cd'/%3E%3Crect x='9' y='9' width='7' height='7' rx='1' fill='%230e3d7e'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
-  <link rel="stylesheet" href="styles.css" />
+  <!-- The "dev" version below is replaced with the commit id at deploy, so browsers never mix old and new files. -->
+  <link rel="stylesheet" href="styles.css?v=dev" />
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js" defer></script>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=dev"></script>
 </head>
 <body>
+<div class="app">
+  <header class="topbar">
+    <h1 class="brand">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect width="7" height="7" rx="1" fill="#cce3fd"/><rect x="9" width="7" height="7" rx="1" fill="#6aabf1"/><rect y="9" width="7" height="7" rx="1" fill="#2370cd"/><rect x="9" y="9" width="7" height="7" rx="1" fill="#0e3d7e"/></svg>
+      <span class="brand-text">GTA Livability Index</span>
+    </h1>
+    <nav class="tabs" role="tablist" aria-label="Dashboard view">
+      <button type="button" role="tab" id="tab-livability" data-tab="livability" aria-controls="pane-livability" aria-selected="true">Livability</button>
+      <button type="button" role="tab" id="tab-traffic" data-tab="traffic" aria-controls="pane-traffic" aria-selected="false" tabindex="-1">Traffic</button>
+      <button type="button" role="tab" id="tab-compare" data-tab="compare" aria-controls="pane-compare" aria-selected="false" tabindex="-1">Compare</button>
+    </nav>
+  </header>
+
   <div class="layout">
     <aside class="sidebar" aria-label="Controls">
-      <header class="brand">
-        <h1>GTA Livability Index</h1>
-        <p class="lede" id="lede">Set what matters to you. Every municipality's score is recalculated in your browser.</p>
-      </header>
-
-      <nav class="tabs" role="tablist" aria-label="Dashboard view">
-        <button type="button" role="tab" id="tab-livability" data-tab="livability" aria-controls="pane-livability" aria-selected="true">Livability</button>
-        <button type="button" role="tab" id="tab-traffic" data-tab="traffic" aria-controls="pane-traffic" aria-selected="false" tabindex="-1">Traffic</button>
-      </nav>
+      <p class="lede" id="lede">Set what matters to you. Every municipality's score is recalculated in your browser.</p>
 
       <!-- ============================== Livability ============================== -->
       <div id="pane-livability" class="pane" role="tabpanel" aria-labelledby="tab-livability">
@@ -83,7 +89,7 @@
           <p class="hint" id="traffic-updated"></p>
           <div id="flow-box" class="flow-box">
             <div class="flow-row">
-              <label class="cat-chip flow-chip">
+              <label class="cat-chip flow-chip" data-info="Live speed on each road compared with its usual free-flowing speed, from TomTom. Green is close to normal; yellow, red and dark red are progressively slower. Loaded straight from TomTom by your browser and never saved.">
                 <input type="checkbox" id="flow-toggle" checked />
                 <span class="flow-swatch" aria-hidden="true"></span>
                 <span>Live speeds <span class="muted">(TomTom)</span></span>
@@ -125,6 +131,36 @@
         </section>
       </div>
 
+      <!-- ============================== Compare ============================== -->
+      <div id="pane-compare" class="pane" role="tabpanel" aria-labelledby="tab-compare" hidden>
+        <section class="panel" aria-labelledby="cmp-h">
+          <div class="panel-head">
+            <h2 id="cmp-h">Axes</h2>
+            <button id="cmp-swap" class="link-btn" type="button" title="Swap the X and Y metrics">⇅ Swap axes</button>
+          </div>
+          <label class="field" for="cmp-y">Vertical axis (Y)</label>
+          <select id="cmp-y" class="field-select"></select>
+          <label class="check"><input type="checkbox" id="cmp-logy" /> Log scale</label>
+          <label class="field" for="cmp-x">Horizontal axis (X)</label>
+          <select id="cmp-x" class="field-select"></select>
+          <label class="check"><input type="checkbox" id="cmp-logx" /> Log scale</label>
+          <label class="check trend-check"><input type="checkbox" id="cmp-trend" checked /> Show trend line</label>
+        </section>
+
+        <section class="panel" aria-labelledby="cmp-rel-h">
+          <h2 id="cmp-rel-h">Relationship</h2>
+          <div id="cmp-stats"></div>
+        </section>
+
+        <section class="panel panel-grow" aria-labelledby="cmp-data-h">
+          <h2 id="cmp-data-h">Data</h2>
+          <table class="rank-table cmp-table">
+            <thead><tr><th scope="col">Municipality</th><th scope="col" class="num" id="cmp-col-x"></th><th scope="col" class="num" id="cmp-col-y"></th></tr></thead>
+            <tbody id="cmp-body"></tbody>
+          </table>
+        </section>
+      </div>
+
       <footer class="foot">
         <span id="data-stamp"></span>
         <span>Basemap © <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Data: Statistics Canada, 2021 Census.</span>
@@ -135,13 +171,29 @@
 
     <main class="map-wrap">
       <div id="map" role="region" aria-label="Map"></div>
+      <div id="chart" class="chart" hidden></div>
       <div id="tooltip" class="tooltip" role="status" hidden></div>
       <article id="detail" class="detail" aria-live="polite" hidden>
         <button id="detail-close" class="close" type="button" aria-label="Close details">×</button>
         <div id="detail-body"></div>
       </article>
+      <div class="locate-bar">
+        <div id="locate-prompt" class="locate-prompt" role="dialog" aria-labelledby="locate-q" hidden>
+          <p id="locate-q"><b>See which GTA municipality you're in?</b><br/><span class="muted">Your location stays in your browser and is never sent or saved.</span></p>
+          <div class="locate-actions">
+            <button id="locate-yes" type="button" class="primary-btn">Share my location</button>
+            <button id="locate-no" type="button" class="link-btn">Not now</button>
+          </div>
+        </div>
+        <button id="where-pill" type="button" class="where-pill" aria-live="polite" hidden></button>
+        <button id="recenter" type="button" class="recenter-btn">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="10" r="2.2" fill="currentColor"/><path d="M10 1v3M10 16v3M1 10h3M16 10h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          Recenter
+        </button>
+      </div>
       <div id="loading" class="loading">Loading data…</div>
     </main>
   </div>
+</div>
 </body>
 </html>

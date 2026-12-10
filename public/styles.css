@@ -22,7 +22,20 @@ html, body { margin: 0; height: 100%; }
 h1, h2 { margin: 0; }
 a { color: var(--accent); }
 
-.layout { display: flex; height: 100vh; height: 100dvh; }
+.app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.layout { display: flex; flex: 1; min-height: 0; }
+
+/* ---------------- Top bar: title + view tabs ---------------- */
+.topbar {
+  flex: none; display: flex; align-items: stretch; gap: 28px;
+  height: 52px; padding: 0 20px;
+  background: var(--surface); border-bottom: 1px solid var(--rule);
+  position: relative; z-index: 6; /* above map controls and the loading veil */
+}
+.brand {
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  font-size: 18px; font-weight: 650; letter-spacing: -0.01em;
+}
 
 /* ---------------- Sidebar ---------------- */
 .sidebar {
@@ -36,8 +49,7 @@ a { color: var(--accent); }
   background: var(--page);
   border-right: 1px solid var(--rule);
 }
-.brand h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
-.lede { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
+.lede { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.4; }
 .banner {
   margin: 10px 0 0; padding: 8px 10px; border-radius: 6px;
   background: var(--warn-bg); color: var(--warn-ink); font-size: 13px; line-height: 1.35;
@@ -103,10 +115,11 @@ a { color: var(--accent); }
 .foot { font-size: 11px; color: var(--ink-2); display: grid; gap: 4px; line-height: 1.4; }
 
 /* ---------------- Tabs ---------------- */
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--rule); margin: 0 -16px; padding: 0 16px; }
+.tabs { display: flex; align-items: stretch; gap: 4px; }
 .tabs [role="tab"] {
-  font: inherit; font-size: 14px; font-weight: 500; padding: 8px 14px; cursor: pointer;
-  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--ink-2);
+  font: inherit; font-size: 14px; font-weight: 500; padding: 0 14px; cursor: pointer;
+  background: none; border: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+  margin-bottom: -1px; color: var(--ink-2);
 }
 .tabs [role="tab"]:hover { color: var(--ink); }
 .tabs [role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
@@ -231,7 +244,111 @@ a { color: var(--accent); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------------- Small screens: map on top, controls below ---------------- */
+/* ---------------- Metric explanations on hover / focus (info.js) ---------------- */
+.info-tip {
+  position: fixed; z-index: 50; pointer-events: none; max-width: 300px;
+  background: #191919; color: #fff; border-radius: 6px; padding: 8px 10px;
+  font-size: 12.5px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+.info-tip[hidden] { display: none; }
+[data-info] { cursor: help; }
+button[data-info], select[data-info], label[data-info], input[data-info] { cursor: pointer; }
+.chart text[data-info] { cursor: help; }
+
+/* ---------------- Compare tab: scatter plot ---------------- */
+.chart { position: absolute; inset: 0; z-index: 2; /* over the map's zoom buttons */ background: var(--surface); overflow: hidden; }
+.chart[hidden] { display: none; }
+.chart svg { display: block; font-family: inherit; }
+.chart .c-title { font-size: 16px; font-weight: 650; fill: var(--ink); }
+.chart .c-sub { font-size: 12px; fill: var(--ink-2); }
+.chart .c-grid { stroke: #ececec; stroke-width: 1; }
+.chart .c-axis { stroke: #bdbdbd; stroke-width: 1; }
+.chart .c-tick { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chart .c-axis-title { font-size: 12px; font-weight: 600; fill: var(--ink-2); }
+.chart .c-trend { stroke: #666; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart .c-home { fill: none; stroke: #191919; stroke-width: 1.5; stroke-dasharray: 3 2; }
+.chart .c-label {
+  font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round;
+}
+.chart .c-label.sel { font-weight: 650; }
+.chart .c-hit { fill: transparent; }
+.chart-empty { margin: 80px auto; max-width: 420px; text-align: center; color: var(--ink-2); font-size: 14px; }
+.map-wrap[data-tab="compare"] .locate-bar { display: none; }
+
+.field { display: block; font-size: 12px; color: var(--ink-2); margin: 10px 0 4px; }
+.panel-head + .field { margin-top: 0; }
+.field-select {
+  width: 100%; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--rule);
+  border-radius: 6px; background: var(--surface); color: var(--ink);
+}
+.check { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 6px; cursor: pointer; }
+.trend-check { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.cmp-r { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.cmp-r-val { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cmp-r-words { font-size: 14px; font-weight: 600; }
+.cmp-table td.num { padding: 5px 6px; white-space: nowrap; }
+
+/* Location: prompt, "You're in …" pill and Recenter button, bottom-centre of the map */
+.locate-bar {
+  position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  max-width: calc(100% - 140px); pointer-events: none;
+}
+.locate-bar > * { pointer-events: auto; }
+.locate-bar [hidden] { display: none; }
+.locate-prompt, .where-pill, .recenter-btn {
+  background: var(--surface); border: 1px solid var(--rule); color: var(--ink);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14); font: inherit; font-size: 13px;
+}
+.locate-prompt { border-radius: var(--radius); padding: 12px 14px; width: 300px; max-width: 100%; }
+.locate-prompt p { margin: 0 0 10px; line-height: 1.4; }
+.locate-actions { display: flex; align-items: center; gap: 14px; }
+.primary-btn {
+  font: inherit; font-size: 13px; padding: 6px 12px; border: 0; border-radius: 6px;
+  background: var(--accent); color: #fff; cursor: pointer;
+}
+.primary-btn:hover { background: #1757ac; }
+.where-pill {
+  border-radius: 999px; padding: 6px 14px; line-height: 1.35; text-align: center; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+}
+.where-pill:disabled { cursor: default; }
+.where-pill:not(:disabled):hover { border-color: #bdbdbd; }
+.where-pill .muted, .locate-prompt .muted { color: var(--ink-2); }
+.you-swatch {
+  width: 10px; height: 10px; border-radius: 50%; background: #191919;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px #191919; margin-right: 2px; flex: none;
+}
+.recenter-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px;
+  cursor: pointer; font-weight: 600;
+}
+.recenter-btn:hover { background: #f5f5f5; }
+.recenter-btn:focus-visible, .where-pill:focus-visible, .primary-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Your position on the map */
+.you-dot {
+  width: 16px; height: 16px; border-radius: 50%; background: #191919;
+  border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.you-dot::after {
+  content: ""; position: absolute; inset: -9px; border-radius: 50%;
+  border: 2px solid rgba(25, 25, 25, 0.45); animation: you-pulse 2.2s ease-out infinite;
+}
+@keyframes you-pulse { from { transform: scale(0.5); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .you-dot::after { animation: none; opacity: 0.5; } }
+
+@media (max-width: 480px) {
+  /* Logo only, so all three tabs fit. The full name stays for screen readers. */
+  .brand-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 @media (max-width: 800px) {
+  .locate-bar { bottom: 12px; max-width: calc(100% - 80px); }
+  .app { height: auto; }
+  .topbar { gap: 12px; padding: 0 12px; position: sticky; top: 0; }
+  .brand { font-size: 16px; }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tabs [role="tab"] { padding: 0 10px; }
   .layout { flex-direction: column-reverse; height: auto; }
   .map-wrap { height: 60vh; flex: none; }
   .sidebar { width: 100%; border-right: 0; border-top: 1px solid var(--rule); overflow: visible; }

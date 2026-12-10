@@ -52,6 +52,13 @@ jobs:
         env:
           TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
         run: python3 pipeline/runtime_config.py
+      - name: Stamp asset versions
+        # index.html and app.js reference "?v=dev"; give each deploy its own version so
+        # browsers never pair a new page with a cached old script or stylesheet.
+        run: |
+          v="${GITHUB_SHA::8}"
+          sed -i "s/?v=dev/?v=${v}/g" public/index.html public/app.js
+          grep -c "?v=${v}" public/index.html public/app.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

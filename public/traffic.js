@@ -11,6 +11,8 @@
  * or volumes, so "traffic" here means disruptions on the road network.
  */
 
+import { TRAFFIC_INFO } from "./info.js?v=dev";
+
 const CATS = [
   { key: "incidents", label: "Incidents", color: "#257de0" }, // categorical slot 1
   { key: "construction", label: "Construction", color: "#f47230" }, // slot 2
@@ -274,11 +276,13 @@ export function createTraffic(ctx) {
       return bucket.regions.reduce((a, r) => a + r[ci], 0).toFixed(1);
     });
     $("traffic-cats").innerHTML = CATS.map((c, i) => `
-      <label class="cat-chip">
+      <label class="cat-chip" data-info="${TRAFFIC_INFO[c.key]} ${t.mode === "now"
+        ? "The number is how many are active right now."
+        : "The number is the average active at this day and hour over the recent weeks."}">
         <input type="checkbox" value="${c.key}" ${t.cats.has(c.key) ? "checked" : ""} />
         <span class="dot" style="background:${c.color}"></span>
         <span class="cat-name">${c.label}</span>
-        <span class="cat-count" title="${t.mode === "now" ? "Active now" : "Average active at this time"}">${totals[i]}</span>
+        <span class="cat-count">${totals[i]}</span>
       </label>`).join("");
   }
 

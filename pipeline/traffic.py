@@ -443,8 +443,9 @@ def main(argv: list[str] | None = None) -> int:
     region_ids = sorted(regions["region_id"])
 
     if args.sample:
+        # Regenerated from the seed every run, and never saved: writing it into the store
+        # would mix synthetic history into the real 511 history the next live poll extends.
         store, live = build_sample(regions, args.seed)
-        store.dir = args.store / "history"
         mode, fetched = "sample", store.polls[-1]
     else:
         key = read_key()
@@ -461,9 +462,9 @@ def main(argv: list[str] | None = None) -> int:
         fetched = int(datetime.now(timezone.utc).timestamp())
         store.record(fetched, live)
         store.prune(fetched)
+        store.save()
         mode = "live"
 
-    store.save()
     write_outputs(args.out, mode, live, aggregate(store, region_ids), fetched)
     return 0
 

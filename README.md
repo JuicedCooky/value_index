@@ -109,7 +109,7 @@ python pipeline/ingest.py --sample
 python pipeline/transform.py
 
 # 2. Serve the site (fetch() does not work from file://)
-python -m http.server 8000 --directory public
+python pipeline/serve.py   # serves public/ at http://localhost:8000 with caching off
 # open http://localhost:8000
 ```
 
@@ -178,7 +178,7 @@ The "Right now" view can also colour the roads by current speed compared with th
 **Test locally:** add `TOMTOM_API_KEY=...` to your `.env`, then:
 ```bash
 python pipeline/runtime_config.py               # writes public/runtime-config.json (gitignored)
-python -m http.server 8000 --directory public
+python pipeline/serve.py   # serves public/ at http://localhost:8000 with caching off
 ```
 
 **Terms:** TomTom's API terms page couldn't be read when this was built, so whether its tiles may be shown over a non-TomTom basemap (OpenFreeMap here) wasn't confirmed. The map credits "© TomTom" whenever the overlay is on. Check TomTom's terms before relying on it publicly.
@@ -238,6 +238,9 @@ Running the live poll locally overwrites `public/data/traffic_*.json`. Don't com
 - **Single-factor view:** the "Score using" selector above the sliders (All / Housing / Wages / Commute / Parks) scores regions by one factor alone and turns the other sliders off. Your slider settings are kept and come back when you choose All.
 - **Map and sort by any raw metric:** click a raw metric in a region's detail card, or choose it from the **Sort by** menu above the ranking. The map recolours by that raw value (darker = higher; population uses a log scale) and the ranking sorts by it. The ↓ High / ↑ Low button flips the order. Click the metric again, or choose "Score", to return to the composite score.
 - **Shareable links:** weights, the single-factor choice, the mapped metric, the sort order and the selected region are kept in the URL hash, e.g. `#w=8,3,6,5&only=wages_score&m=population&asc=1&r=3520005`. The Traffic tab adds its view, day, hour and event-type filter, e.g. `#tab=traffic&tv=typical&d=1&h=17&tc=incidents`. Days run Monday = 0 to Sunday = 6.
+- **Metric explanations:** hovering over, or tabbing to, any metric shows a short plain-language description of what it measures and where it comes from. That covers the weight labels, the single-factor buttons, the sort and axis dropdowns, table headers, the detail card, chart axis titles, the correlation value and the traffic categories. All the text lives in `public/info.js`. In an open dropdown list, each option also has a native tooltip, which Firefox shows but Chrome and Edge don't.
+- **Compare tab:** a scatter plot of any two measures (composite score, the four sub-scores, or any raw metric), one dot per municipality (`public/compare.js`, plain SVG). It shows the Pearson correlation in plain words and an optional least-squares trend line. Each axis can be switched to a log scale, and population starts on one. It labels the extremes, your municipality and the selected one. A data table in the sidebar lists every value. Clicking a dot opens the same detail card as the map, where clicking a raw metric puts it on the Y axis. The link keeps the axes: `#tab=compare&cx=population&cy=score&clog=x`.
+- **Your location:** a card at the bottom of the map offers to show which municipality you're in (`public/locate.js`). Your position stays in the browser: it's matched against the boundaries already on the page and never sent anywhere or saved. "Not now" is remembered in localStorage. If you allowed location before, it's used without asking. The **Recenter** button centres on you, or shows the whole GTA if you haven't shared your location or are outside it. A shared link that opens a region (`#r=…`) keeps its view instead of jumping to you.
 - **`?basemap=none`** draws the choropleth on a plain background. The app also switches to that background automatically if OpenFreeMap can't be reached.
 - **Accessibility:** the ranking table is a full text alternative to the map and supports keyboard selection. Escape closes the detail card.
 
